@@ -139,7 +139,58 @@ class ModelLoadingViewModel(application: Application) : AndroidViewModel(applica
 
                 delay(500) // Small delay for UI
 
-                // Try to check if model exists using SDK
+                // STEP 1: Check if model file exists on disk (check SDK location first)
+                val sdkModelFile = File(
+                    getApplication<Application>().filesDir,
+                    "models/llamacpp/-782667384/-782667384.gguf"
+                )
+                val legacyModelFile = File(
+                    getApplication<Application>().filesDir,
+                    "models/Llama-3.2-3B-Instruct-Q4_K_M.gguf"
+                )
+                val modelFile = if (sdkModelFile.exists()) sdkModelFile else legacyModelFile
+                val expectedMinSize = 1_800_000_000L // 1.8 GB minimum
+
+                if (modelFile.exists() && modelFile.length() >= expectedMinSize) {
+                    android.util.Log.d(
+                        TAG,
+                        "📦 Model file found on disk: ${modelFile.length() / 1_000_000} MB"
+                    )
+
+                    // STEP 2: Manually load the model into SDK
+                    try {
+                        android.util.Log.d(TAG, "🔧 Manually loading model from: ${modelFile.absolutePath}")
+                        
+                        // Use reflection to load model
+                        val runAnywhereClass = Class.forName("com.runanywhere.sdk.public.RunAnywhere")
+                        val loadModelMethod = runAnywhereClass.getMethod(
+                            "loadModel",
+                            String::class.java
+                        )
+                        loadModelMethod.invoke(null, modelFile.absolutePath)
+                        
+                        android.util.Log.d(TAG, "✅ Model loaded successfully!")
+                        delay(2000) // Give model time to initialize
+                        
+                        // Mark as loaded
+                        _isModelLoaded.value = true
+                        _loadingMessage.value = "Model ready!"
+                        
+                    } catch (loadError: Exception) {
+                        android.util.Log.e(TAG, "⚠️ Load model failed: ${loadError.message}")
+                        
+                        // Try alternative: scan for downloaded models
+                        try {
+                            RunAnywhere.scanForDownloadedModels()
+                            android.util.Log.d(TAG, "✅ SDK scan triggered")
+                            delay(2000)
+                        } catch (scanError: Exception) {
+                            android.util.Log.w(TAG, "⚠️ SDK scan also failed: ${scanError.message}")
+                        }
+                    }
+                }
+
+                // STEP 3: Try to check if model exists using SDK
                 try {
                     val runAnywhereClass = Class.forName("com.runanywhere.sdk.public.RunAnywhere")
                     val listModelsMethod = runAnywhereClass.getMethod("listAvailableModels")
@@ -148,23 +199,17 @@ class ModelLoadingViewModel(application: Application) : AndroidViewModel(applica
                     val llamaModel = models?.find {
                         val nameField = it?.javaClass?.getField("name")
                         val name = nameField?.get(it) as? String
-                        name == "Llama 3.2 3B Instruct"
+                        name == "Llama 3.2 3B Instruct" || name == "llama3_2"
                     }
 
                     if (llamaModel != null) {
-                        // Check if it's downloaded
-                        val isDownloadedField = llamaModel.javaClass.getField("isDownloaded")
-                        val isDownloaded = isDownloadedField.get(llamaModel) as? Boolean ?: false
+                        android.util.Log.i(TAG, "✅ Model found in SDK! Auto-loading...")
+                        _loadingMessage.value = "Model found! Loading..."
+                        _isModelAlreadyDownloaded.value = true
 
-                        if (isDownloaded) {
-                            android.util.Log.i(TAG, "✅ Model found! Auto-loading...")
-                            _loadingMessage.value = "Model found! Loading..."
-                            _isModelAlreadyDownloaded.value = true
-
-                            // Auto-load the existing model
-                            loadModel()
-                            return@launch
-                        }
+                        // Auto-load the existing model
+                        loadModel()
+                        return@launch
                     }
 
                     android.util.Log.d(TAG, "📥 Model not downloaded - showing download button")
@@ -543,6 +588,21 @@ class MainActivity : ComponentActivity() {
         // Setup TextToSpeech for auto-reading results
         setupTextToSpeech()
 
+        // Check if AI model exists and is complete
+        // Check SDK's expected location first
+        val sdkModelFile = File(filesDir, "models/llamacpp/-782667384/-782667384.gguf")
+        val legacyModelFile = File(filesDir, "models/Llama-3.2-3B-Instruct-Q4_K_M.gguf")
+        val expectedMinSize = 1_800_000_000L // 1.8 GB minimum (actual file is 1.88 GB)
+        
+        val modelFile = if (sdkModelFile.exists()) sdkModelFile else legacyModelFile
+        val isModelDownloaded = modelFile.exists() && modelFile.length() >= expectedMinSize
+        
+        if (modelFile.exists() && modelFile.length() < expectedMinSize) {
+            Log.w("MainActivity", "⚠️ Incomplete model detected (${modelFile.length() / 1_000_000} MB), will re-download")
+        } else if (isModelDownloaded) {
+            Log.d("MainActivity", "✅ Model found: ${modelFile.length() / 1_000_000} MB")
+        }
+
         setContent {
             MaterialTheme(colorScheme = TacticalDarkScheme) {
                 Surface(
@@ -550,6 +610,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     MainApp(
+                        isModelDownloaded = isModelDownloaded,
                         onStartListening = { callback ->
                             onSpeechResult = callback
                             startListening()
@@ -713,18 +774,34 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MainApp(
+    isModelDownloaded: Boolean,
     onStartListening: ((String) -> Unit) -> Unit,
     checkMicPermission: () -> Boolean,
     speakText: (String) -> Unit
 ) {
     val navController = rememberNavController()
+    var showOnboarding by remember { mutableStateOf(!isModelDownloaded) }
     val viewModel: ModelLoadingViewModel = viewModel()
     val isModelLoaded by viewModel.isModelLoaded.collectAsState()
 
-    // Model loading starts automatically in ViewModel's init block
-    // No need to call loadModel() here
+    // Update showOnboarding when isModelDownloaded changes
+    LaunchedEffect(isModelDownloaded) {
+        if (isModelDownloaded) {
+            showOnboarding = false
+            Log.d("MainActivity", "Model downloaded, hiding onboarding")
+        }
+    }
 
-    if (!isModelLoaded) {
+    // Show onboarding if model not downloaded
+    if (showOnboarding) {
+        OnboardingScreen(
+            onDownloadComplete = {
+                showOnboarding = false
+            }
+        )
+    } else if (!isModelLoaded && !isModelDownloaded) {
+        // Model loading starts automatically in ViewModel's init block
+        // BUT: Skip splash if model file exists (SDK loading is broken)
         AppSplashScreen(viewModel)
     } else {
         val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -786,6 +863,15 @@ fun MainApp(
                     )
                 }
             ) {
+                composable(NavigationItem.Onboarding.route) {
+                    OnboardingScreen(
+                        onDownloadComplete = {
+                            navController.navigate(NavigationItem.Home.route) {
+                                popUpTo(NavigationItem.Onboarding.route) { inclusive = true }
+                            }
+                        }
+                    )
+                }
                 composable(NavigationItem.Home.route) {
                     HomeScreen(navController = navController)
                 }
@@ -816,6 +902,7 @@ sealed class NavigationItem(
     val icon: ImageVector,
     val title: String
 ) {
+    object Onboarding : NavigationItem("onboarding", Icons.Filled.CloudDownload, "Onboarding")
     object Home : NavigationItem("home", Icons.Filled.Home, "Home")
     object Scanner : NavigationItem("scanner", Icons.Filled.Search, "Scanner")
     object Wiki : NavigationItem("wiki", Icons.Filled.MenuBook, "Wiki")

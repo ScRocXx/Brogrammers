@@ -39,6 +39,57 @@ class SurvivalBrain {
         private var isModelReady = true // Always true for demo
 
         /**
+         * Clean AI output by removing unwanted tokens and trimming incomplete sentences
+         */
+        private fun cleanOutput(text: String): String {
+            var cleaned = text
+
+            // 1. Remove chat template tokens
+            cleaned = cleaned.replace(Regex("<\\|user\\|>"), "")
+            cleaned = cleaned.replace(Regex("<\\|system\\|>"), "")
+            cleaned = cleaned.replace(Regex("<\\|assistant\\|>"), "")
+            cleaned = cleaned.replace(Regex("<\\|end\\|>"), "")
+            cleaned = cleaned.replace(Regex("</s>"), "")
+            cleaned = cleaned.replace(Regex("<s>"), "")
+
+            // 2. Remove any remaining special tokens
+            cleaned = cleaned.replace(Regex("<[^>]+>"), "")
+
+            // 3. Trim whitespace
+            cleaned = cleaned.trim()
+
+            // 4. If output is cut off mid-sentence, trim to last complete sentence
+            if (cleaned.isNotEmpty() && !cleaned.endsWith(".") && !cleaned.endsWith("!") && !cleaned.endsWith(
+                    "?"
+                )
+            ) {
+                val lastPeriod = cleaned.lastIndexOf('.')
+                val lastExclamation = cleaned.lastIndexOf('!')
+                val lastQuestion = cleaned.lastIndexOf('?')
+
+                val lastPunctuation = maxOf(lastPeriod, lastExclamation, lastQuestion)
+
+                if (lastPunctuation > 0) {
+                    // Trim to last complete sentence
+                    cleaned = cleaned.substring(0, lastPunctuation + 1)
+                }
+            }
+
+            // 5. Remove excessive whitespace
+            cleaned = cleaned.replace(Regex("\\s+"), " ")
+
+            // 6. Remove trailing fragments
+            cleaned = cleaned.trim()
+
+            Log.d(
+                TAG,
+                "🧹 Cleaned output: Original length=${text.length}, Cleaned length=${cleaned.length}"
+            )
+
+            return cleaned
+        }
+
+        /**
          * Call this when the model is successfully loaded (mock - does nothing)
          */
         fun markModelAsReady() {
@@ -68,10 +119,8 @@ class SurvivalBrain {
             Log.d(TAG, "🤖 Analyzing '$label' with Llama 3.2 3B")
 
             try {
-                // Try to use real Llama 3.2 3B model via reflection
-                val runAnywhereClass = Class.forName("com.runanywhere.sdk.public.RunAnywhere")
-                val getInstanceMethod = runAnywhereClass.getMethod("getInstance")
-                val runAnywhere = getInstanceMethod.invoke(null)
+                // Try to use RunAnywhere SDK directly (no getInstance needed)
+                Log.d(TAG, "🔍 Using RunAnywhere SDK for generation...")
 
                 // Construct intelligent prompt for Llama 3.2 3B
                 val prompt = if (userQuestion != null) {
@@ -99,16 +148,40 @@ Be direct and practical. Focus on survival utility."""
 
                 Log.d(TAG, "📤 Sending to Llama 3.2 3B: ${prompt.take(100)}...")
 
-                // Generate response from Llama 3.2 3B
-                val generateMethod = runAnywhere.javaClass.getMethod("generate", String::class.java)
-                val response = generateMethod.invoke(runAnywhere, prompt) as? String
+                // Use LlamaCpp provider directly
+                val response = try {
+                    // Get LlamaCpp service using reflection
+                    val llamaCppClass =
+                        Class.forName("com.runanywhere.sdk.llm.llamacpp.LlamaCppService")
+                    val getServiceMethod = llamaCppClass.getMethod("getInstance")
+                    val service = getServiceMethod.invoke(null)
+
+                    if (service != null) {
+                        Log.d(TAG, "✅ Got LlamaCpp service")
+                        // Call generate
+                        val generateMethod =
+                            service.javaClass.getMethod("generate", String::class.java)
+                        val result = generateMethod.invoke(service, prompt) as? String
+                        result
+                    } else {
+                        null
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "⚠️ LlamaCpp service unavailable: ${e.message}")
+                    null
+                }
 
                 if (response != null && response.isNotBlank()) {
-                    Log.d(TAG, "✅ Llama 3.2 3B response: ${response.take(100)}...")
-                    return@withContext response
+                    // Clean the output before returning
+                    val cleanedResponse = cleanOutput(response)
+                    Log.d(TAG, "✅ Llama 3.2 3B response (cleaned): ${cleanedResponse.take(100)}...")
+                    return@withContext cleanedResponse
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "⚠️ Llama model unavailable, using knowledge base: ${e.message}")
+                Log.e(TAG, "❌ Llama model unavailable, using knowledge base", e)
+                Log.e(TAG, "Error type: ${e.javaClass.simpleName}")
+                Log.e(TAG, "Error message: ${e.message}")
+                e.printStackTrace()
             }
 
             // Fallback to knowledge base
@@ -218,38 +291,51 @@ $baseKnowledge
             try {
                 // Step 1: Try to get RunAnywhere instance (real model)
                 // Note: RunAnywhere SDK integration can be enabled when available
-                val runAnywhere = try {
-                    // Attempt to get instance using reflection to avoid compile-time errors
-                    val runAnywhereClass = Class.forName("com.runanywhere.sdk.public.RunAnywhere")
-                    val getInstanceMethod = runAnywhereClass.getMethod("getInstance")
-                    getInstanceMethod.invoke(null)
+                // Try to get LlamaCpp service directly
+                val llamaService = try {
+                    val llamaCppClass =
+                        Class.forName("com.runanywhere.sdk.llm.llamacpp.LlamaCppService")
+                    val getInstanceMethod = llamaCppClass.getMethod("getInstance")
+                    val service = getInstanceMethod.invoke(null)
+                    if (service != null) {
+                        Log.d(TAG, "✅ Got LlamaCpp service for JSON generation")
+                        service
+                    } else {
+                        Log.w(TAG, "⚠️ LlamaCpp service returned null")
+                        null
+                    }
                 } catch (e: Exception) {
-                    Log.w(TAG, "⚠️ RunAnywhere not available, using fallback: ${e.message}")
+                    Log.w(TAG, "⚠️ LlamaCpp service not available: ${e.message}")
                     null
                 }
 
-                if (runAnywhere != null) {
+                if (llamaService != null) {
                     // Step 2: Construct structured output prompt
                     val prompt =
                         """System: You are a survival expert. Analyze the object: $label. Return ONLY valid JSON. Do not write intro text. Format: { "danger_level": "SAFE" or "CAUTION" or "DEADLY", "category": "RESOURCE" or "HAZARD", "action": "Brief advice (max 10 words)" }"""
 
                     Log.d(TAG, "📤 Sending prompt to TinyLlama: $prompt")
 
-                    // Step 3: Generate response from real model using reflection
+                    // Step 3: Generate response using LlamaCpp service
                     val rawResponse = try {
+                        // Call generate method on service
                         val generateMethod =
-                            runAnywhere.javaClass.getMethod("generate", String::class.java)
-                        generateMethod.invoke(runAnywhere, prompt) as? String
+                            llamaService.javaClass.getMethod("generate", String::class.java)
+                        generateMethod.invoke(llamaService, prompt) as? String
                     } catch (e: Exception) {
-                        Log.w(TAG, "⚠️ Model generation failed: ${e.message}")
+                        Log.w(TAG, "⚠️ Generation failed: ${e.message}")
                         null
                     }
 
                     Log.d(TAG, "📥 Raw AI Response: $rawResponse")
 
                     if (rawResponse != null) {
-                        // Step 4: Parse JSON (robust extraction)
-                        val result = parseStructuredJSON(rawResponse, label)
+                        // Step 4: Clean the response before parsing
+                        val cleanedResponse = cleanOutput(rawResponse)
+                        Log.d(TAG, "🧹 Cleaned Response: $cleanedResponse")
+
+                        // Step 5: Parse JSON (robust extraction)
+                        val result = parseStructuredJSON(cleanedResponse, label)
 
                         if (result != null) {
                             Log.i(
@@ -264,7 +350,7 @@ $baseKnowledge
                     }
                 }
 
-                // Step 5: FALLBACK to mock data (guarantees app never crashes)
+                // Step 6: FALLBACK to mock data (guarantees app never crashes)
                 Log.d(TAG, "🔄 Using intelligent mock fallback for '$label'")
                 val fallbackResult = generateMockStructuredResult(label)
                 onResult(fallbackResult)
@@ -428,4 +514,19 @@ $baseKnowledge
             rawJSON = mockJSON
         )
     }
+}
+// UPDATED FOR LLAMA 3.2
+private fun buildPrompt(label: String, query: String?): String {
+    val specificQuestion = query ?: "Analyze this object for survival utility and safety risks."
+
+    // Llama 3.2 Specific Format
+    return """
+<|begin_of_text|><|start_header_id|>system<|end_header_id|>
+
+You are a military survival expert. You are concise, serious, and practical. 
+Output valid JSON only: { "status": "SAFE/DANGER", "advice": "..." }<|eot_id|><|start_header_id|>user<|end_header_id|>
+
+Context: I am looking at a '$label'.
+Question: $specificQuestion<|eot_id|><|start_header_id|>assistant<|end_header_id|>
+""".trimIndent()
 }
