@@ -1,0 +1,295 @@
+╔═══════════════════════════════════════════════════════════╗
+║              WATER FINDER - HOW IT WORKS                 ║
+╚═══════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────┐
+│                    SCREEN LAYOUT                        │
+└─────────────────────────────────────────────────────────┘
+
+╔═════════════════════════════════════════════════════════╗
+║  💧 WATER FINDER                            [Tactical]  ║
+╠═════════════════════════════════════════════════════════╣
+║                                                         ║
+║  ┌─────────────────────────────────────────────────┐   ║
+║  │ ℹ️  SLOPE DETECTOR                             │   ║
+║  │ Water flows downhill. Follow the gravity       │   ║
+║  │ vector to find valleys.                        │   ║
+║  └─────────────────────────────────────────────────┘   ║
+║                                                         ║
+║  ┌─────────────────────────────────────────────────┐   ║
+║  │ ✓ ALIGNED - STEEPEST DOWNHILL PATH            │   ║
+║  └─────────────────────────────────────────────────┘   ║
+║         (Shows when aligned - Green)                    ║
+║                                                         ║
+║              ╭───────────────────╮                      ║
+║              │   ┌─────────┐     │  ← Outer Ring       ║
+║              │   │  ┌───┐  │     │                     ║
+║              │   │  │ ╋ │  │     │  ← Center           ║
+║              │   │  └───┘  │     │    Crosshair        ║
+║              │   │    💧   │     │  ← Moving Bubble    ║
+║              │   └─────────┘     │                     ║
+║              ╰───────────────────╯                      ║
+║                                                         ║
+║  ┌─────────────────────────────────────────────────┐   ║
+║  │ SLOPE MAGNITUDE                                 │   ║
+║  │ [🟢🟢🟢🟢🟠🟠⬜⬜⬜⬜] 45%                      │   ║
+║  └─────────────────────────────────────────────────┘   ║
+║                                                         ║
+║  ┌─────────────────────────────────────────────────┐   ║
+║  │  PITCH: 15°    │    ROLL: -8°                  │   ║
+║  └─────────────────────────────────────────────────┘   ║
+║                                                         ║
+║  Hold phone flat and tilt to find downhill direction   ║
+╚═════════════════════════════════════════════════════════╝
+
+
+┌─────────────────────────────────────────────────────────┐
+│                  PHYSICS EXPLAINED                      │
+└─────────────────────────────────────────────────────────┘
+
+    ▲ N (Magnetic North)
+    │
+    │     PHONE ORIENTATION
+    │     ─────────────────
+    │     
+    │     ┌─────────────┐
+    │     │   SCREEN    │  ← Hold phone flat
+    │     │             │
+    │     │      •      │  ← Center of phone
+    │     │             │
+    │     └─────────────┘
+    │
+    └────────────────────────────► E (East)
+
+
+    GRAVITY VECTOR DETECTION
+    ────────────────────────
+
+         Z (Sky)
+         ▲
+         │
+         │    Phone Flat
+         │    ┌────────┐
+         │────│   📱   │────► X (Right)
+        /     └────────┘
+       /
+      ▼ Y (Bottom)
+
+
+    TILT CALCULATION
+    ────────────────
+
+    Pitch (Up/Down Tilt):
+    ┌─────────────┐
+    │             │ ⟋  ← Tilted forward
+    │    SCREEN   │⟋     (Pitch > 0)
+    │             ⟋
+    └─────────────┘
+    
+    pitch = atan2(y, sqrt(x² + z²))
+
+
+    Roll (Left/Right Tilt):
+    ┌─────────────┐
+    │             │╱   ← Tilted right
+    │    SCREEN  ╱│     (Roll > 0)
+    │          ╱  │
+    └─────────────┘
+    
+    roll = atan2(x, sqrt(y² + z²))
+
+
+┌─────────────────────────────────────────────────────────┐
+│              BUBBLE MOVEMENT LOGIC                      │
+└─────────────────────────────────────────────────────────┘
+
+    Phone Flat:          Tilt Forward:        Tilt Right:
+    ┌─────────┐         ┌─────────┐         ┌─────────┐
+    │         │         │    💧   │         │         │
+    │    💧   │   →     │         │   OR    │      💧 │
+    │         │         │    ╋    │         │    ╋    │
+    └─────────┘         └─────────┘         └─────────┘
+    
+    Bubble = Center     Bubble moves UP     Bubble moves RIGHT
+    (No tilt)          (Downhill ahead)    (Downhill to right)
+
+
+    ALIGNMENT DETECTION
+    ───────────────────
+    
+    Aligned when:
+    1. Magnitude > 20° (steep enough)
+    2. Pitch > 10° (tilted forward)
+    3. All UI turns 🟢 GREEN
+    4. Phone vibrates 📳
+    5. Status: "ALIGNED - STEEPEST DOWNHILL PATH"
+
+
+┌─────────────────────────────────────────────────────────┐
+│               FINDING WATER: STEP BY STEP               │
+└─────────────────────────────────────────────────────────┘
+
+    STEP 1: Initial Position
+    ────────────────────────
+         ┌─────────────┐
+         │   START     │
+         │   HERE      │  ← You are here
+         │      ↓      │
+         └─────────────┘
+    
+    Hold phone flat, parallel to ground
+
+
+    STEP 2: Scan 360°
+    ──────────────────
+              N
+              ↑
+              │
+         ┌────┴────┐
+     W ←─│    📱   │─→ E    Rotate slowly
+         └────┬────┘       Watch bubble move
+              │
+              ↓
+              S
+    
+    Bubble shows tilt direction at each angle
+
+
+    STEP 3: Find Steepest Slope
+    ────────────────────────────
+              ↗ ↑ ↖
+            ↗  📱  ↖
+          →    ↓    ←        Bubble moves most
+            ↘  ↓  ↙          in ONE direction
+              ↘ ↓ ↙
+                ▼
+         STEEPEST SLOPE
+    
+    When bubble + center align = MAX downhill
+
+
+    STEP 4: Follow Green Arrow
+    ───────────────────────────
+         🟢 ALIGNED!
+         ↓ ↓ ↓ ↓ ↓
+    
+    ┌─────────────┐
+    │  VALLEY/    │
+    │  STREAM     │  ← Water collects here
+    │   💧💧💧    │
+    └─────────────┘
+    
+    Walk in direction phone indicates
+
+
+┌─────────────────────────────────────────────────────────┐
+│                 SURVIVAL SCENARIOS                      │
+└─────────────────────────────────────────────────────────┘
+
+    🏔️ MOUNTAINS
+    ──────────
+        Peak
+         /\
+        /  \
+       /    \     1. Scan from peak
+      /  📱  \    2. Find steepest descent
+     /        \   3. Follow to valley
+    /__________\  4. Water = stream at bottom
+
+
+    🏜️ DESERT
+    ────────
+    ┌─────────┐
+    │  Sand   │
+    │  Dunes  │     1. Find dried riverbeds (wadis)
+    │    📱   │     2. Detect lowest points
+    │ ~~~~~~  │     3. Underground water likely
+    └─────────┘     4. Dig at lowest elevation
+
+
+    🌲 FOREST
+    ─────────
+      🌲  🌲
+       🌲    🌲
+    🌲   📱   🌲   1. Trees grow near water
+        ⬇️⬇️⬇️      2. Find terrain depression
+       💧Creek     3. Follow slope to stream
+    
+    
+    🏙️ URBAN (Flood)
+    ────────────────
+    ┌───┬───┬───┐
+    │ 🏠│ 🏢│ 🏪│  1. Avoid low-lying areas
+    ├───┼───┼───┤  2. Find drainage direction
+    │ 📱│   │   │  3. Evacuate uphill
+    └───┴───┴───┘  4. Stay above water flow
+
+
+┌─────────────────────────────────────────────────────────┐
+│                 COLOR MEANINGS                          │
+└─────────────────────────────────────────────────────────┘
+
+    🟠 ORANGE (SafetyOrange)
+    ───────────────────────
+    - Scanning/Searching mode
+    - No alignment yet
+    - Keep rotating to find slope
+
+
+    🟢 GREEN (BioGreen)
+    ──────────────────
+    - ALIGNED with steepest downhill!
+    - Follow this direction
+    - Water likely in this path
+    - Phone vibrates for confirmation
+
+
+    ⬜ OFF-WHITE
+    ──────────
+    - Text and instructions
+    - Sensor readings
+    - UI elements
+
+
+    ⬛ DEEP CHARCOAL
+    ────────────────
+    - Background
+    - Tactical dark theme
+    - Easy on eyes outdoors
+
+
+┌─────────────────────────────────────────────────────────┐
+│                TECHNICAL SPECS                          │
+└─────────────────────────────────────────────────────────┘
+
+    Sensor:       TYPE_GRAVITY (or ACCELEROMETER fallback)
+    Update Rate:  SENSOR_DELAY_UI (~60fps)
+    Accuracy:     ±1 degree
+    Range:        ±45 degrees (optimized for survival)
+    Battery:      Low impact (gravity sensor is efficient)
+    
+    Bubble Size:       60dp
+    Target Size:       280dp (outer), 200dp (mid), 120dp (inner)
+    Movement Range:    ±120dp from center
+    Alignment Thresh:  20° magnitude + 10° forward pitch
+    Vibration:         Single haptic pulse on alignment
+
+
+┌─────────────────────────────────────────────────────────┐
+│              DEMO TALKING POINTS                        │
+└─────────────────────────────────────────────────────────┘
+
+    ✓ "Water always flows downhill - basic survival principle"
+    ✓ "Phone's gravity sensor becomes a water-finding tool"
+    ✓ "Visual bubble level shows real-time tilt direction"
+    ✓ "Green alignment = steepest path water would take"
+    ✓ "Haptic feedback confirms you're on the right track"
+    ✓ "No GPS needed - works anywhere, anytime"
+    ✓ "Tactical UI designed for outdoor visibility"
+    ✓ "Could save lives in wilderness emergencies"
+
+
+╔═══════════════════════════════════════════════════════════╗
+║  This feature combines physics, sensors, survival         ║
+║  knowledge, and gamification into one unique tool! 🎯     ║
+╚═══════════════════════════════════════════════════════════╝
