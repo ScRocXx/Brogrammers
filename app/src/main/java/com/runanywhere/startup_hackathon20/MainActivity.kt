@@ -497,31 +497,35 @@ class ModelLoadingViewModel(application: Application) : AndroidViewModel(applica
 // TACTICAL THEME - Premium Dark UI
 // ============================================
 
-// Tactical Color Palette
-private val DeepCharcoal = Color(0xFF121212)
-private val TranslucentDarkGrey = Color(0xFF1E1E1E)
-private val SafetyOrange = Color(0xFFFF5722)
-private val BioGreen = Color(0xFF00E676)
-private val OffWhite = Color(0xFFEEEEEE)
-private val DangerRed = Color(0xFFFF1744)
-private val CautionYellow = Color(0xFFFFC107)
+// Tactical Color Palette - PROFESSIONAL THEME (Updated colors, backward compatible)
+private val DeepSlate = Color(0xFF0F172A)  // Background - Professional slate
+private val DeepCharcoal = DeepSlate  // Alias for compatibility
+private val SlateCard = Color(0xFF1E293B)  // Surface/Cards - Elevated
+private val TranslucentDarkGrey = SlateCard  // Alias for compatibility
+private val SlateBorder = Color(0xFF334155)  // Borders - Subtle separation
+private val SafetyOrange = Color(0xFFFF5722)  // Primary Actions
+private val BioGreen = Color(0xFF00E676)  // Safe indicators
+private val HighVisWhite = Color(0xFFF1F5F9)  // Text - High visibility
+private val OffWhite = HighVisWhite  // Alias for compatibility
+private val DangerRed = Color(0xFFFF1744)  // Danger indicators
+private val CautionYellow = Color(0xFFFFC107)  // Caution indicators
 
 private val TacticalDarkScheme = darkColorScheme(
     primary = SafetyOrange,
-    onPrimary = DeepCharcoal,
-    primaryContainer = SafetyOrange.copy(alpha = 0.2f),
+    onPrimary = HighVisWhite,
+    primaryContainer = SafetyOrange.copy(alpha = 0.15f),
     onPrimaryContainer = SafetyOrange,
     secondary = BioGreen,
-    onSecondary = DeepCharcoal,
-    secondaryContainer = BioGreen.copy(alpha = 0.2f),
+    onSecondary = DeepSlate,
+    secondaryContainer = BioGreen.copy(alpha = 0.15f),
     onSecondaryContainer = BioGreen,
     tertiary = CautionYellow,
-    background = DeepCharcoal,
-    onBackground = OffWhite,
-    surface = TranslucentDarkGrey,
-    onSurface = OffWhite,
-    surfaceVariant = TranslucentDarkGrey.copy(alpha = 0.7f),
-    onSurfaceVariant = OffWhite.copy(alpha = 0.7f),
+    background = DeepSlate,
+    onBackground = HighVisWhite,
+    surface = SlateCard,
+    onSurface = HighVisWhite,
+    surfaceVariant = SlateCard,
+    onSurfaceVariant = HighVisWhite.copy(alpha = 0.9f),
     outline = Color.White.copy(alpha = 0.2f),
     error = DangerRed,
     onError = Color.White
@@ -5406,6 +5410,7 @@ suspend fun generateDetailedWikiGuide(item: WikiItem): String {
             val survivalBrain = SurvivalBrain()
 
             // User-requested prompt format
+            val context = MyApplication.instance.applicationContext
             val response = survivalBrain.analyzeTarget(
                 label = item.title,
                 userQuestion = "Give me a detailed, step-by-step survival guide for: ${item.title}."
@@ -7058,6 +7063,7 @@ suspend fun generateAISummary(item: WikiItem): String {
             val survivalBrain = SurvivalBrain()
 
             // Send the prompt as requested: "Tell me the survival uses for [Item Name]."
+            val context = MyApplication.instance.applicationContext
             val response = survivalBrain.analyzeTarget(
                 label = item.title,
                 userQuestion = "Tell me the survival uses for ${item.title}."

@@ -1,0 +1,95 @@
+MIT License
+
+Copyright (c) 2024 Brogrammers - Wilderness Survival AI Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+THIRD-PARTY LICENSES:
+
+This software uses the following third-party libraries and components:
+
+1. RunAnywhere SDK
+   - License: Proprietary (SDK License Agreement)
+   - Copyright: RunAnywhere AI
+   - Used for: On-device AI model management
+
+2. Google ML Kit
+   - License: Apache License 2.0
+   - Copyright: Google LLC
+   - Used for: Image labeling and object detection
+
+3. Llama 3.2 Model
+   - License: Llama 3 Community License
+   - Copyright: Meta Platforms, Inc.
+   - Used for: Language model (via RunAnywhere SDK)
+
+4. Android Jetpack Libraries
+   - License: Apache License 2.0
+   - Copyright: The Android Open Source Project
+   - Used for: UI framework, camera, lifecycle management
+
+5. Kotlin Standard Library
+   - License: Apache License 2.0
+   - Copyright: JetBrains s.r.o. and Kotlin Programming Language contributors
+   - Used for: Programming language
+
+6. Kotlinx Coroutines
+   - License: Apache License 2.0
+   - Copyright: JetBrains s.r.o.
+   - Used for: Asynchronous programming
+
+7. OkHttp
+   - License: Apache License 2.0
+   - Copyright: Square, Inc.
+   - Used for: HTTP client
+
+8. Retrofit
+   - License: Apache License 2.0
+   - Copyright: Square, Inc.
+   - Used for: REST API client
+
+9. Ktor Client
+   - License: Apache License 2.0
+   - Copyright: JetBrains s.r.o.
+   - Used for: Networking
+
+DISCLAIMER:
+
+This software is provided for educational and informational purposes only. The
+survival information provided by this application should NOT be considered as
+professional medical, safety, or survival advice. Always consult with qualified
+wilderness survival experts, medical professionals, and follow official safety
+guidelines.
+
+The authors and contributors of this software are NOT responsible for:
+- Any harm, injury, or death resulting from use of this application
+- Incorrect plant or mushroom identification
+- Errors or omissions in survival information
+- Device malfunction or software bugs
+- User misinterpretation of provided information
+
+IN WILDERNESS EMERGENCIES:
+- Always prioritize calling emergency services (911, etc.) when possible
+- Never rely solely on smartphone apps for survival
+- Get proper wilderness survival training before venturing into remote areas
+- Inform others of your plans and expected return time
+
+USE AT YOUR OWN RISK.

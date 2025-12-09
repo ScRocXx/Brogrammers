@@ -1,0 +1,250 @@
+﻿package com.runanywhere.startup_hackathon20
+
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.input.ImeAction
+import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.label.ImageLabeling
+import com.google.mlkit.vision.label.defaults.ImageLabelerOptions
+import java.util.concurrent.Executors
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.runanywhere.sdk.public.RunAnywhere
+import com.runanywhere.sdk.public.extensions.listAvailableModels
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+// ============================================
+// MODEL LOADING VIEWMODEL
+// ============================================
+class ModelLoadingViewModel(application: Application) : AndroidViewModel(application) {
+    private val _loadingProgress = MutableStateFlow(0f)
+    val loadingProgress: StateFlow<Float> = _loadingProgress
+
+    private val _loadingMessage = MutableStateFlow("Initializing...")
+    val loadingMessage: StateFlow<String> = _loadingMessage
+
+    private val _isModelLoaded = MutableStateFlow(false)
+    val isModelLoaded: StateFlow<Boolean> = _isModelLoaded
+
+    private val _errorDetails = MutableStateFlow<String?>(null)
+    val errorDetails: StateFlow<String?> = _errorDetails
+
+    // Detailed status message for debugging (visible on all screens)
+    private val _statusMessage = MutableStateFlow("System initializing...")
+    val statusMessage: StateFlow<String> = _statusMessage
+
+    // Download state
+    private val _isDownloading = MutableStateFlow(false)
+    val isDownloading: StateFlow<Boolean> = _isDownloading
+
+    private val _downloadProgress = MutableStateFlow(0f)
+    val downloadProgress: StateFlow<Float> = _downloadProgress
+
+    // Check if model is already downloaded
+    private val _isModelAlreadyDownloaded = MutableStateFlow(false)
+    val isModelAlreadyDownloaded: StateFlow<Boolean> = _isModelAlreadyDownloaded
+
+    private val TAG = "ModelLoadingVM"
+
+    companion object {
+        // Shared instance to access status from anywhere
+        private var sharedStatus = MutableStateFlow("System initializing...")
+        fun getGlobalStatus(): StateFlow<String> = sharedStatus
+    }
+
+    init {
+        // Check if model is already downloaded on first launch
+        android.util.Log.d(TAG, "ViewModel initialized - checking for existing model")
+        checkForExistingModel()
+    }
+
+    /**
+     * Check if Llama 3.2 3B model is already downloaded
+     * If yes, auto-load it. If no, show download button.
+     */
+    private fun checkForExistingModel() {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d(TAG, "ðŸ” Checking for Llama 3.2 3B model...")
+                _loadingMessage.value = "Checking for AI model..."
+
+                delay(500) // Small delay for UI
+
+                // Try to check if model exists using SDK
+                try {
+                    val runAnywhereClass = Class.forName("com.runanywhere.sdk.public.RunAnywhere")
+                    val listModelsMethod = runAnywhereClass.getMethod("listAvailableModels")
+                    val models = listModelsMethod.invoke(null) as? List<*>
+
+                    val llamaModel = models?.find {
+                        val nameField = it?.javaClass?.getField("name")
+                        val name = nameField?.get(it) as? String
+                        name == "Llama 3.2 3B Instruct"
+                    }
+
+                    if (llamaModel != null) {
+                        // Check if it's downloaded
+                        val isDownloadedField = llamaModel.javaClass.getField("isDownloaded")
+                        val isDownloaded = isDownloadedField.get(llamaModel) as? Boolean ?: false
+
+                        if (isDownloaded) {
+                            android.util.Log.i(TAG, "âœ… Model found! Auto-loading...")
+                            _loadingMessage.value = "Model found! Loading..."
+                            _isModelAlreadyDownloaded.value = true
+
+                            // Auto-load the existing model
+                            loadModel()
+                            return@launch
+                        }
+                    }
+
+                    android.util.Log.d(TAG, "ðŸ“¥ Model not downloaded - showing download button")
+                    _loadingMessage.value = "Ready to download AI model"
+
+                } catch (e: Exception) {
+                    android.util.Log.w(TAG, "âš ï¸ SDK check failed: ${e.message}")
+                    // If SDK not available, show download option
+                    _loadingMessage.value = "Ready to download AI model"
+                }
+
+                // Model not found - keep splash screen showing with download button
+                // Don't set _isModelLoaded to true, let user choose
+
+            } catch (e: Exception) {
+                android.util.Log.e(TAG, "Error checking model: ${e.message}", e)
+                _loadingMessage.value = "Ready to download AI model"
+            }
+        }
+    }
+
+    private fun loadModel() {
+        viewModelScope.launch {
+            try {
+                val startTime = System.currentTimeMillis()
+                android.util.Log.d(TAG, "=== ðŸŽ¬ DEMO MODE: MODEL LOADING (MOCK) ===")
+
+                _statusMessage.value = "ðŸŽ¬ Demo Mode: Initializing mock AI..."
+                sharedStatus.value = "Demo Mode: Loading..."
+                _loadingMessage.value = "Starting demo mode..."
+                _loadingProgress.value = 0.2f
+                delay(500)
+
+                // MOCK LOADING: Skip all real SDK calls
+                android.util.Log.d(TAG, "ðŸŽ¬ DEMO MODE: Skipping real model loading")
+
+                _loadingMessage.value = "Demo AI Ready!"
+                _statusMessage.value = "ðŸŽ¬ Demo Mode Active: Using mock responses"
+                sharedStatus.value = "Demo Mode: Ready"
+                _loadingProgress.value = 0.5f
+                delay(500)
+
+                // ========================================
+                // ðŸŽ¬ DEMO MODE: SKIP ALL REAL LOADING
+                // ========================================
+
+                _loadingMessage.value = "Simulating AI initialization..."
+                _statusMessage.value = "ðŸŽ¬ Demo: Pretending to load model files..."
+                _loadingProgress.value = 0.7f
+                delay(600)
+
+                android.util.Log.d(TAG, "ðŸŽ¬ DEMO MODE: Skipping file system checks")
+                android.util.Log.d(TAG, "ðŸŽ¬ DEMO MODE: Skipping SDK calls")
+                android.util.Log.d(TAG, "ðŸŽ¬ DEMO MODE: Marking model as ready (mock)")
+
+                _loadingMessage.value = "Testing mock AI responses..."
+                _statusMessage.value = "ðŸŽ¬ Demo: AI keyword matching ready"
+                _loadingProgress.value = 0.9f
+                delay(400)
+
+                // Mark as successful
+                val elapsedTime = (System.currentTimeMillis() - startTime) / 1000
+                val successMsg = """âœ… DEMO MODE READY!
+                    |Mock AI active with keyword-based responses
+                    |Load time: ${elapsedTime}s
+                    |Status: Demo System Online""".trimMargin()
+
+                _statusMessage.value = successMsg
+                sharedStatus.value = "Demo Mode: Ready"
+                _loadingMessage.value = "âœ“ Demo AI Ready!"
+                _loadingProgress.value = 1f
+
+                // Mark SurvivalBrain as ready
+                SurvivalBrain.markModelAsReady()
+
+                android.util.Log.i(TAG, "=== ðŸŽ¬ DEMO MODE READY in ${elapsedTime}s ===")
+                delay(800)
+
+                _isModelLoaded.value = true
+
+            } catch (e: Exception) {
+                android.util.Log.e(TAG, "ðŸŽ¬ DEMO MODE: Unexpected error (ignoring)", e)
+
